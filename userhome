@@ -1,0 +1,123 @@
+#!/bin/bash
+
+# Функция для вывода справки
+show_usage() {
+    cat << EOF
+Usage: userhome [-f file] username
+
+Find user's home directory in /etc/passwd or specified file.
+
+Options:
+  -f FILE    Use specified file instead of /etc/passwd
+  --help     Show this help message  
+  --usage    Show usage information
+
+If username is not specified, current user is used.
+Exit codes:
+  0 - success
+  1 - user not found
+  2 - file not found
+EOF
+}
+
+# Функция проверки существования файла 
+check_file_exists() {
+    if [ ! -f "$1" ]; then
+        echo "Error: File '$1' not found" >&2
+        return 2
+    fi
+    return 0
+}
+
+# Функция поиска пользователя
+find_user_home() {
+    local username="$1"
+    local passwd_file="$2"
+    local home_dir
+    
+    #обработка потоков
+    home_dir=$(grep "^$username:" "$passwd_file" 2>/dev/null | cut -d: -f6)
+    
+    # Проверка результата (код возврата)
+    if [ -z "$home_dir" ]; then
+        echo "Error: User '$username' not found" >&2
+        return 1
+    fi
+    
+    echo "$home_dir"
+    return 0
+}
+
+
+
+PASSWD_FILE="/etc/passwd"
+USERNAME=""
+VERBOSE=0
+
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -f|--file)
+            
+            if [ $# -lt 2 ]; then
+                echo "Error: Option $1 requires an argument" >&2
+                show_usage
+                exit 1
+            fi
+            PASSWD_FILE="$2"
+            shift 2
+            ;;
+        -v|--verbose)
+            VERBOSE=1
+            shift
+            ;;
+        --help|--usage)
+            show_usage
+            exit 0
+            ;;
+        --)
+            shift
+           
+            break
+            ;;
+        -*)
+            
+            echo "Error: Unknown option $1" >&2
+            show_usage
+            exit 1
+            ;;
+        *)
+          
+            if [ -z "$USERNAME" ]; then
+                USERNAME="$1"
+            else
+                echo "Error: Too many arguments" >&2
+                show_usage
+                exit 1
+            fi
+            shift
+            ;;
+    esac
+done
+
+# Если пользователь не указан
+if [ -z "$USERNAME" ]; then
+    USERNAME=$(whoami)
+    if [ $VERBOSE -eq 1 ]; then
+        echo "Using current user: $USERNAME" >&2
+    fi
+fi
+
+# Проверка существования 
+if ! check_file_exists "$PASSWD_FILE"; then
+    exit 2
+fi
+
+# Поиск домашнего каталога
+if ! result=$(find_user_home "$USERNAME" "$PASSWD_FILE"); then
+    exit 1
+fi
+
+# Вывод результата
+echo "$result"
+exit 0
